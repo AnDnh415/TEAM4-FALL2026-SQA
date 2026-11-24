@@ -82,25 +82,33 @@ SECTION_1 = [
 # ================= SECTION 2: scanner.py / graphtaint.py =================
 
 # 6. scanner.isValidUserName(uName)
-# TODO
 def fuzz_isValidUserName():
-    runFuzz("scanner.isValidUserName", scanner.isValidUserName, lambda: randomString(),)
+    runFuzz("scanner.isValidUserName", scanner.isValidUserName, lambda: (randomString(),))
 
 # 7. scanner.isValidPasswordName(pName)
-# TODO
+def fuzz_isValidPasswordName():
+    runFuzz("scanner.isValidPasswordName", scanner.isValidPasswordName, lambda: (randomString(),))
 
 # 8. scanner.isValidKey(keyName)
-# TODO
+def fuzz_isValidKey():
+    runFuzz("scanner.isValidKey", scanner.isValidKey, lambda: (randomString(),))
 
 # 9. scanner.checkIfValidSecret(single_config_val)
 # TODO
+def fuzz_checkIfValidSecret():
+    runFuzz("scanner.checkIfValidSecret", scanner.checkIfValidSecret, lambda: (randomString(),))
 
 # 10. graphtaint.constructHelmString(hiera_tuple)
-# TODO
+def fuzz_constructHelmString():
+    runFuzz("graphtaint.constructHelmString", graphtaint.constructHelmString, lambda: (randomString(),))
 
 SECTION_2 = [
     # add Section 2 functions here
     fuzz_isValidUserName,
+    fuzz_isValidPasswordName,
+    fuzz_isValidKey,
+    fuzz_checkIfValidSecret,
+    fuzz_constructHelmString
 ]
 
 # report entries
@@ -108,7 +116,12 @@ def writeReport():
     with open(REPORT_FILE, "w") as f:
         f.write(f"Fuzzing report: {len(crashes)} distinct crash(es)\n\n")
         for name, etype, msg, args in crashes:
-            f.write(f"METHOD: {name}\nEXCEPTION: {etype}: {msg}\nINPUT: {args}\n\n")
+            f.write(f"METHOD: {name}\n")
+            f.write(f"EXCEPTION: {etype}: {msg}\n")
+            try: 
+                f.write(f"INPUT: {args}\n\n")
+            except UnicodeEncodeError:
+                f.write(f"INPUT: <undefined>\n\n")
     print(f"Report written to {REPORT_FILE}")
 
 
