@@ -182,9 +182,9 @@ def scanForSecrets(yaml_d):
         # print(keyList)
         if( len(unameList) > 0  )  or ( len(passwList) > 0  ) or ( len(keyList) > 0  ) :
             dic2ret_secret[key_] =  ( unameList, passwList, keyList ) 
-        if len(dic2ret_secret) > 0:
-            logObj.warning("Hard-coded secret candidates under keys: %s", list(dic2ret_secret.keys()))
-        logObj.info("End: %d key(s) checked, %d with secrets", len(key_lis), len(dic2ret_secret))
+    if len(dic2ret_secret) > 0:
+        logObj.warning("Hard-coded secret candidates under keys: %s", list(dic2ret_secret.keys()))
+    logObj.info("End: %d key(s) checked, %d with secrets", len(key_lis), len(dic2ret_secret))
     # print(dic2ret_secret)
     return dic2ret_secret
 
@@ -335,6 +335,7 @@ def scanSingleManifest( path_to_script ):
     taint tracking for over privileges 
     '''
     #valid_taint_privi  = scanForOverPrivileges( path_to_script )
+    logObj.info("End: file=%s, secret keys=%d, valid taints=%d", path_to_script, len(dict_secret), len(valid_taint_secr))
     # print(valid_taint_privi) 
 
     return within_secret_, templ_secret_, valid_taint_secr 
@@ -661,6 +662,7 @@ def runScanner(dir2scan):
         '''
         if(parser.checkIfWeirdYAML ( yml_  )  == False): 
             print ("\n\n--------------- FILE --------------\n\t-->",yml_)
+            logObj.info("Scanning file: %s", yml_)
             if( ( parser.checkIfValidK8SYaml( yml_ ) ) or (  parser.checkIfValidHelm( yml_ ) ) ) and parser.checkParseError( yml_) :
                 # print (" \n\n--------------- FILE RUNNING NOW---------------")
                 # print (yml_)
@@ -755,7 +757,7 @@ def runScanner(dir2scan):
         sarif_json = to_json(sarif_log)
         #print(sarif_json)       
 
-        logObj.info("End: %d file(s) analyzed, %d invalid, %d weird", val_cnt, len(invalid_yaml), len(weird_yaml))
+    logObj.info("End: %d file(s) analyzed, %d invalid, %d weird", val_cnt, len(invalid_yaml), len(weird_yaml))
     return all_content, sarif_json
 
 
@@ -993,7 +995,7 @@ def scanForHTTP( path2script ):
                             result.locations = [location] 
                             run.results.append(result)
                          
-        logObj.info("End: file=%s, HTTP findings=%d", path2script, http_count)
+    logObj.info("End: file=%s, HTTP findings=%d", path2script, http_count)
     # print(sh_files_configmaps) 
     return sh_files_configmaps
 
