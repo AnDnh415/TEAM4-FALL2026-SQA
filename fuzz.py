@@ -1,7 +1,6 @@
 import random
 import string
 import sys
-
 import parser
 import scanner
 import graphtaint
@@ -56,26 +55,60 @@ def runFuzz(name, func, input_gen, iterations=ITERATIONS):
 
 # ================= SECTION 1: parser.py =================
 
-# 1. parser.checkIfWeirdYAML  (example of the pattern)
+# 1. parser.checkIfWeirdYAML
 def fuzz_checkIfWeirdYAML():
     runFuzz("parser.checkIfWeirdYAML", parser.checkIfWeirdYAML,
             lambda: (randomValue(),))
 
 # 2. parser.keyMiner(dic_, value)
-# TODO
+def keyMinerInputs():
+    if random.random() < 0.05:
+        return (deepNest(), "leaf")
+    return (randomValue(), randomValue())
+
+def fuzz_keyMiner():
+    runFuzz("parser.keyMiner", parser.keyMiner, keyMinerInputs)
 
 # 3. parser.getKeyRecursively(dict_, list2hold, depth_)
-# TODO
+def getKeyRecursivelyInputs():
+    roll = random.random()
+    if roll < 0.05:
+        return (deepNest(), [], 0)
+    if roll < 0.15:
+        return (randomValue(), None, 0)
+    return (randomValue(), [], random.choice([0, -1, 10**9, None, "x"]))
+
+def fuzz_getKeyRecursively():
+    runFuzz("parser.getKeyRecursively", parser.getKeyRecursively, getKeyRecursivelyInputs)
 
 # 4. parser.getValuesRecursively(dict_)   -- generator: call list() on it
-# TODO
+def getValuesRecursivelyInputs():
+    if random.random() < 0.05:
+        return (deepNest(),)
+    return (randomValue(),)
+
+def fuzz_getValuesRecursively():
+    runFuzz("parser.getValuesRecursively",
+            lambda d: list(parser.getValuesRecursively(d)), getValuesRecursivelyInputs)
 
 # 5. parser.getValsFromKey(dict_, target, list_holder)
-# TODO
+def getValsFromKeyInputs():
+    roll = random.random()
+    if roll < 0.05:
+        return (deepNest(), "missing-key", [])
+    if roll < 0.20:
+        return ({"target": randomValue()}, "target", None)
+    return (randomValue(), random.choice([randomString(10), None, 42]), [])
+
+def fuzz_getValsFromKey():
+    runFuzz("parser.getValsFromKey", parser.getValsFromKey, getValsFromKeyInputs)
 
 SECTION_1 = [
     fuzz_checkIfWeirdYAML,
-    # add the other Section 1 functions here
+    fuzz_keyMiner,
+    fuzz_getKeyRecursively,
+    fuzz_getValuesRecursively,
+    fuzz_getValsFromKey,
 ]
 
 
