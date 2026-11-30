@@ -38,7 +38,13 @@ def deepNest(levels=2000):
         d = {"k" + str(i): d}
     return d
 
-
+# safeguard for nested objects
+def safeRepr(args, limit=120):
+    try:
+        return repr(args)[:limit]
+    except RecursionError:
+        return "<input too deeply nested to display (deepNest)>"
+    
 def runFuzz(name, func, input_gen, iterations=ITERATIONS):
     seen = set()
     for _ in range(iterations):
@@ -49,7 +55,7 @@ def runFuzz(name, func, input_gen, iterations=ITERATIONS):
             sig = (name, type(e).__name__)
             if sig not in seen:
                 seen.add(sig)
-                crashes.append((name, type(e).__name__, str(e)[:120], repr(args)[:120]))
+                crashes.append((name, type(e).__name__, str(e)[:120], safeRepr(args)[:120]))
     print(f"[{name}] {iterations} inputs, {len(seen)} distinct crash type(s)")
 
 
