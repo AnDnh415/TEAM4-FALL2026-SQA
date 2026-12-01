@@ -11,6 +11,8 @@ ITERATIONS = 1000
 REPORT_FILE = "fuzz_report.txt"
 crashes = []
 
+EDGE_CASES = ["", " ", 10, "\x00", "a" * 1_000_000, "\n", "None", "null", "漢字" * 1000, "%s%d{}", "../../etc/passwd", "\'"]
+SECRET_WORDS = ['pwd', 'password', 'passwd', 'admin_pass', 'user', 'crt', 'key'] 
 
 # shared helpers feeding unexpected inputs automatically and watching whether it crashes
 def randomString(max_len=50):
@@ -53,51 +55,124 @@ def runFuzz(name, func, input_gen, iterations=ITERATIONS):
                 crashes.append((name, type(e).__name__, str(e)[:120], repr(args)[:120]))
     print(f"[{name}] {iterations} inputs, {len(seen)} distinct crash type(s)")
 
+def runEdgeCases(name, func):
+    seen = set()
+    for x in EDGE_CASES:
+        try: 
+            func(x)
+        except Exception as e:
+            sig = (name, type(e).__name__)
+            if sig not in seen:
+                seen.add(sig)
+                crashes.append((name, type(e).__name__, str(e)[:120], repr(x)[:120]))
+    print(f"[{name}] Edge Cases, {len(seen)} distinct crash type(s)")
+
+def runSecrets(name, func, y=0):
+    seen = set()
+    for x in SECRET_WORDS:
+        try: 
+            func(x, y)
+        except Exception as e:
+            sig = (name, type(e).__name__)
+            if sig not in seen:
+                seen.add(sig)
+                crashes.append((name, type(e).__name__, str(e)[:120], repr(x)[:120]))
+    print(f"[{name}] Testing Secret Words, {len(seen)} distinct crash type(s)")
+
+
 
 # ================= SECTION 1: parser.py =================
 
-# 1. parser.checkIfWeirdYAML  (example of the pattern)
+# 1. parser.checkIfWeirdYAML
 def fuzz_checkIfWeirdYAML():
     runFuzz("parser.checkIfWeirdYAML", parser.checkIfWeirdYAML,
             lambda: (randomValue(),))
 
 # 2. parser.keyMiner(dic_, value)
-# TODO
+def keyMinerInputs():
+    if random.random() < 0.05:
+        return (deepNest(), "leaf")
+    return (randomValue(), randomValue())
+
+def fuzz_keyMiner():
+    runFuzz("parser.keyMiner", parser.keyMiner, keyMinerInputs)
 
 # 3. parser.getKeyRecursively(dict_, list2hold, depth_)
-# TODO
+def getKeyRecursivelyInputs():
+    roll = random.random()
+    if roll < 0.05:
+        return (deepNest(), [], 0)
+    if roll < 0.15:
+        return (randomValue(), None, 0)
+    return (randomValue(), [], random.choice([0, -1, 10**9, None, "x"]))
+
+def fuzz_getKeyRecursively():
+    runFuzz("parser.getKeyRecursively", parser.getKeyRecursively, getKeyRecursivelyInputs)
 
 # 4. parser.getValuesRecursively(dict_)   -- generator: call list() on it
-# TODO
+def getValuesRecursivelyInputs():
+    if random.random() < 0.05:
+        return (deepNest(),)
+    return (randomValue(),)
+
+def fuzz_getValuesRecursively():
+    runFuzz("parser.getValuesRecursively",
+            lambda d: list(parser.getValuesRecursively(d)), getValuesRecursivelyInputs)
 
 # 5. parser.getValsFromKey(dict_, target, list_holder)
-# TODO
+def getValsFromKeyInputs():
+    roll = random.random()
+    if roll < 0.05:
+        return (deepNest(), "missing-key", [])
+    if roll < 0.20:
+        return ({"target": randomValue()}, "target", None)
+    return (randomValue(), random.choice([randomString(10), None, 42]), [])
+
+def fuzz_getValsFromKey():
+    runFuzz("parser.getValsFromKey", parser.getValsFromKey, getValsFromKeyInputs)
 
 SECTION_1 = [
     fuzz_checkIfWeirdYAML,
-    # add the other Section 1 functions here
+    fuzz_keyMiner,
+    fuzz_getKeyRecursively,
+    fuzz_getValuesRecursively,
+    fuzz_getValsFromKey,
 ]
-
 
 # ================= SECTION 2: scanner.py / graphtaint.py =================
 
-# 6. scanner.isValidUserName(uName)
-# TODO
+# 6. scanner.scanUserName(k_ , val_lis)
+def fuzz_scanUserName():
+    runSecrets("scanner.scanUserName", scanner.scanUserName)
+    #runFuzz("scanner.scanUserName", scanner.scanUserName, lambda: (randomValue(), randomValue()))
 
-# 7. scanner.isValidPasswordName(pName)
-# TODO
+# 7. scanner.scanPasswords(k_ , val_lis)
+def fuzz_scanPasswords():
+    runSecrets("scanner.scanPasswords", scanner.scanPasswords)
+    #runFuzz("scanner.scanPasswords", scanner.scanPasswords, lambda: (randomValue(),))
 
-# 8. scanner.isValidKey(keyName)
-# TODO
+# 8. scanner.scanKeys(k_ , val_lis)
+def fuzz_scanKeys():
+    runSecrets("scanner.scanKeys", scanner.scanKeys)
+    #runFuzz("scanner.isValidKey", scanner.isValidKey, lambda: (randomValue(),))
 
-# 9. scanner.checkIfValidSecret(single_config_val)
-# TODO
+# 9. scanner.getItemFromSecret( dict_sec, pos )
+def fuzz_getItemFromSecret():
+    #runEdgeCases("scanner.getItemFromSecret", scanner.getItemFromSecret)
+    runFuzz("scanner.getItemFromSecret", scanner.getItemFromSecret, lambda: (randomValue(), randomValue()))
 
 # 10. graphtaint.constructHelmString(hiera_tuple)
-# TODO
+def fuzz_constructHelmString():
+    #runEdgeCases("graphtaint.constructHelmString", graphtaint.constructHelmString)
+    runFuzz("graphtaint.constructHelmString", graphtaint.constructHelmString, lambda: (randomValue(),))
 
 SECTION_2 = [
     # add Section 2 functions here
+    fuzz_scanUserName,
+    fuzz_scanPasswords,
+    fuzz_scanKeys,
+    fuzz_getItemFromSecret,
+    fuzz_constructHelmString
 ]
 
 # report entries
@@ -105,7 +180,12 @@ def writeReport():
     with open(REPORT_FILE, "w") as f:
         f.write(f"Fuzzing report: {len(crashes)} distinct crash(es)\n\n")
         for name, etype, msg, args in crashes:
-            f.write(f"METHOD: {name}\nEXCEPTION: {etype}: {msg}\nINPUT: {args}\n\n")
+            f.write(f"METHOD: {name}\n")
+            f.write(f"EXCEPTION: {etype}: {msg}\n")
+            try: 
+                f.write(f"INPUT: {args}\n\n")
+            except UnicodeEncodeError:
+                f.write(f"INPUT: <undefined>\n\n")
     print(f"Report written to {REPORT_FILE}")
 
 

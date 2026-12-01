@@ -15,6 +15,9 @@ import re
 import subprocess
 import os
 
+from forensics_logger import getForensicsLogger
+log = getForensicsLogger()
+
 #update basepath
 base_path = r" "
 
@@ -25,9 +28,12 @@ def checkIfWeirdYAML(yaml_script):
     '''
     to filter invalid YAMLs such as ./github/workflows/ 
     '''
+    log.info("Script: input type =%s", type(yaml_script).__name__)
     val = False
     if ( any(x_ in yaml_script for x_ in constants.WEIRD_PATHS  ) ):
         val = True 
+        log.warning("Weird YAML path found, removed: %s", str(yaml_script))
+    log.info("End: Weird = %s", val)
     return val 
 
 
@@ -91,6 +97,7 @@ def getValuesRecursively(  dict_   ) :
 
 
 def checkIfValidK8SYaml(path2yaml):
+    log.info("Start: file = %s", path2yaml)
     val2ret   = False 
     dict_as_list = loadMultiYAML( path2yaml )
     yaml_dict    = getSingleDict4MultiDocs( dict_as_list )        
@@ -102,9 +109,13 @@ def checkIfValidK8SYaml(path2yaml):
     key_lis      = list( getValuesRecursively  ( yaml_dict ) )
     if ( any(x_ in key_lis for x_ in constants.K8S_FORBIDDEN_KW_LIST ) ): 
         val2ret = False 
+        log.warning("Rejected %s, contains forbidden K8S keyword", path2yaml)
     else: 
         if ( constants.API_V_KEYNAME in temp_ ) and (constants.KIND_KEY_NAME in temp_):
             val2ret = True 
+        else:
+            log.info("Rejected %s, missing apiVersion/kind", path2yaml)
+    log.info("End: file = %s, valid K8S = %s", path2yaml, val2ret)
     return val2ret
 
 
@@ -148,16 +159,20 @@ def checkParseError( path_script ):
                 pass
         except ruamel.yaml.parser.ParserError as parse_error:
             flag = False
+            log.warning("ParserError in %s: %s", path_script, str(parse_error)[:200])
             print(constants.YAML_SKIPPING_TEXT)           
         except ruamel.yaml.error.YAMLError as exc:
             flag = False
+            log.warning("YAMLError in %s: %s", path_script, str(exc)[:200])            
             print( constants.YAML_SKIPPING_TEXT  )    
         except UnicodeDecodeError as err_: 
             flag = False
+            log.warning("UnicodeDecodeError in %s: %s", path_script, err_)
             print( constants.YAML_SKIPPING_TEXT  )
     return flag
 
 def loadMultiYAML( script_ ):
+    log.info("Start: file=%s", script_)
     dicts2ret = []  
     with open(script_, constants.FILE_READ_FLAG  ) as yml_content :
         yaml = ruamel.yaml.YAML()
@@ -196,6 +211,7 @@ def loadMultiYAML( script_ ):
             #     print(type(d))
                 
         #print(dicts2ret)
+    log.info("End: file=%s, loaded %d document(s)", script_, len(dicts2ret))
     return dicts2ret
 
 
@@ -363,6 +379,7 @@ def show_line_for_paths(  filepath, key): #key_jsonpath_mapping is a global dict
 
 
 def getSingleDict4MultiDocs( lis_dic ):
+    log.info("Start: %d document(s)", len(lis_dic))
     dict2ret = {} 
     key_lis  = []
     counter  = 0 
@@ -376,6 +393,7 @@ def getSingleDict4MultiDocs( lis_dic ):
             '''
             to tackle YAMLs that are Ansible YAMLs and not K8S YAMLS
             '''
+            log.warning("Document is a list (Ansible-style); using first element")
             dic = dic[0]
             
         '''
@@ -399,17 +417,22 @@ def getSingleDict4MultiDocs( lis_dic ):
             keys4dic = list(dic.keys()) 
             for k_ in keys4dic: 
                 if k_ in key_lis:
+                    log.info("Duplicate key '%s' in document %d; renamed with suffix", k_, counter)
                     dict2ret[k_ + constants.DOT_SYMBOL + constants.YAML_DOC_KW + str(counter)] = dic[k_]
                 else:
                     key_lis.append( k_ )
                     dict2ret[k_] = dic[k_] 
             counter += 1 
             #print(dict2ret) 
+        else:
+            log.warning("Skipping non-dict or empty document")
+
     # print("-----In Single Dict 4 multiple docs---")
     # yaml = ruamel.yaml.YAML()
     # yaml.dump(dict2ret, sys.stdout)
     # print("-----")
-        
+    
+    log.info("End: merged into %d top-level key(s)", len(dict2ret))
     return dict2ret
 
 
