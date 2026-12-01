@@ -12,6 +12,9 @@ import numpy as np
 import json
 from sarif_om import *
 from jschema_to_python.to_json import to_json
+import forensics_logger
+
+logObj = forensics_logger.getForensicsLogger()
 
 '''Global SarifLog Object definition and Rule definition for SLI-KUBE. Rule IDs are ordered by the sequence as it appears in the TOSEM paper'''
 
@@ -160,7 +163,8 @@ def scanKeys(k_, val_lis):
     return hard_coded_keys    
 
 
-def scanForSecrets(yaml_d): 
+def scanForSecrets(yaml_d):
+    logObj.info("Start: input type=%s", type(yaml_d).__name__)
     key_lis, dic2ret_secret   = [], {} 
     parser.getKeyRecursively( yaml_d, key_lis )
     '''
@@ -178,11 +182,15 @@ def scanForSecrets(yaml_d):
         # print(keyList)
         if( len(unameList) > 0  )  or ( len(passwList) > 0  ) or ( len(keyList) > 0  ) :
             dic2ret_secret[key_] =  ( unameList, passwList, keyList ) 
+    if len(dic2ret_secret) > 0:
+        logObj.warning("Hard-coded secret candidates under keys: %s", list(dic2ret_secret.keys()))
+    logObj.info("End: %d key(s) checked, %d with secrets", len(key_lis), len(dic2ret_secret))
     # print(dic2ret_secret)
     return dic2ret_secret
 
 
 def scanForOverPrivileges(script_path):
+    logObj.info("Start: file=%s", script_path)
     key_count , privi_dict_return = 0, {} 
     kind_values = [] 
     checkVal = parser.checkIfValidK8SYaml( script_path )
@@ -226,6 +234,9 @@ def scanForOverPrivileges(script_path):
                                 location = Location(physical_location=PhysicalLocation(artifact_location=ArtifactLocation(uri=script_path),region = Region(start_line =line)))
                                 result.locations = [location]
                                 run.results.append(result)
+        if key_count > 0:
+            logObj.warning("Privileged container(s) found in %s: %d", script_path, key_count)
+    logObj.info("End: file=%s, privileged=%d", script_path, key_count)
     return privi_dict_return 
 
 def getItemFromSecret( dict_sec, pos ): 
@@ -244,7 +255,11 @@ def scanSingleManifest( path_to_script ):
     While it is named as `scanSingleManifest` 
     it can only do taint tracking for secrets and over privileges 
     '''
+    logObj.info("Start: file=%s", path_to_script)
+
     checkVal = parser.checkIfValidK8SYaml( path_to_script )
+
+    logObj.info("Valid Kubernetes manifest=%s", checkVal)
     # print(checkVal) 
     # initializing 
     within_secret_ = []
@@ -320,6 +335,7 @@ def scanSingleManifest( path_to_script ):
     taint tracking for over privileges 
     '''
     #valid_taint_privi  = scanForOverPrivileges( path_to_script )
+    logObj.info("End: file=%s, secret keys=%d, valid taints=%d", path_to_script, len(dict_secret), len(valid_taint_secr))
     # print(valid_taint_privi) 
 
     return within_secret_, templ_secret_, valid_taint_secr 
@@ -633,7 +649,12 @@ def scanDockerSock(path_script ):
 
 def runScanner(dir2scan):
     all_content   = [] 
+    
+    logObj.info("Start: directory=%s", dir2scan)
+    
     all_yml_files = getYAMLFiles(dir2scan)
+    
+    logObj.info("Found %d YAML file(s)", len(all_yml_files))
     val_cnt       = 0 
     for yml_ in all_yml_files:
         '''
@@ -641,6 +662,7 @@ def runScanner(dir2scan):
         '''
         if(parser.checkIfWeirdYAML ( yml_  )  == False): 
             print ("\n\n--------------- FILE --------------\n\t-->",yml_)
+            logObj.info("Scanning file: %s", yml_)
             if( ( parser.checkIfValidK8SYaml( yml_ ) ) or (  parser.checkIfValidHelm( yml_ ) ) ) and parser.checkParseError( yml_) :
                 # print (" \n\n--------------- FILE RUNNING NOW---------------")
                 # print (yml_)
@@ -735,7 +757,7 @@ def runScanner(dir2scan):
         sarif_json = to_json(sarif_log)
         #print(sarif_json)       
 
-
+    logObj.info("End: %d file(s) analyzed, %d invalid, %d weird", val_cnt, len(invalid_yaml), len(weird_yaml))
     return all_content, sarif_json
 
 
@@ -898,6 +920,7 @@ def scanForAllowPrivileges(path_script ):
     return dic  
 
 def scanForHTTP( path2script ):
+    logObj.info("Start: file=%s", path2script)
     sh_files_configmaps = {} 
     http_count = 0 
     if parser.checkIfValidK8SYaml( path2script ) or parser.checkIfValidHelm( path2script ) or True:
@@ -920,6 +943,7 @@ def scanForHTTP( path2script ):
                 # The last element of the http_in_spec is the value so the second last element of the http_in_spec is the key
                 http_key = http_in_spec[-2]
                 print(" THIS IS HTTP KEY ----> ", http_key)
+                logObj.warning("Insecure HTTP value under key '%s' in %s", http_key, path2script)
 
                 if ( constants.SPEC_KW in just_keys ):
                     '''
@@ -971,7 +995,7 @@ def scanForHTTP( path2script ):
                             result.locations = [location] 
                             run.results.append(result)
                          
-    
+    logObj.info("End: file=%s, HTTP findings=%d", path2script, http_count)
     # print(sh_files_configmaps) 
     return sh_files_configmaps
 
